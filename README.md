@@ -71,7 +71,7 @@ NOTES
 
 ## What the numbers mean
 
-- **Real or estimated:** if the log has a `usage` for a step, those numbers are used. A message id that is on several lines counts once. Without `usage`, the number is characters / 4. Every estimate has a `~` in the text and `"estimated": true` in the JSON.
+- **Real or estimated:** if the log has a `usage` for a step, those numbers are used. A message id that is on several lines counts once, and so do copied lines in a resumed session. Without `usage`, the number is characters / 4. Every estimate has a `~` in the text and `"estimated": true` in the JSON.
 - **Tools are always estimates**, because logs report usage per model request and not per tool. The share is the part of all tool tokens, not of the whole run.
 - **Carried** is the output of a tool times the number of model steps after it. A tool output stays in the conversation, so it is sent again on every later step. Read it as an upper estimate: prompt caching makes the repeated tokens cheaper, and compaction removes them from the conversation.
 - **Repeated calls** have the same tool and the same arguments; spaces and key order don't matter. All calls after the first count as wasted. Some repeats are useful, like running the tests again after a change.
@@ -92,6 +92,7 @@ Cost is shown only if you give `--input-price` and `--output-price`, in USD per 
 - Characters / 4 is a rough rule for English text. It can be far off for code or other languages.
 - Images and other binary content count as 0 in estimates.
 - Estimates can't see a system prompt or tool definitions that are not in the log, and they don't notice compaction.
+- Copies are found by message id, call id and line `uuid`. A log without these ids that repeats its lines is counted twice.
 - All lines of a file are treated as one conversation. If a log mixes in subagents, the carried numbers are too high.
 - One price set per run, so a log with several models gets a wrong cost.
 - The OpenAI Responses API format is not supported.
