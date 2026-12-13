@@ -111,6 +111,8 @@ def as_text(report: dict) -> str:
         notes.append(f"{log['bad_lines']} bad line(s) skipped, not valid JSON: line {numbers}{more}")
     if log["skipped_lines"]:
         notes.append(f"{log['skipped_lines']} line(s) skipped, not a message")
+    if log["duplicate_lines"]:
+        notes.append(f"{log['duplicate_lines']} line(s) skipped, copy of an earlier line")
     if log["unmatched_tool_results"]:
         notes.append(f"{log['unmatched_tool_results']} tool result(s) without a matching call")
     if log["calls_without_result"]:
