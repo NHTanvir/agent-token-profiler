@@ -45,10 +45,22 @@ class Step:
     output_tokens: int = 0  # estimate of what the model wrote
     reported: Usage | None = None
     tools: list[str] = field(default_factory=list)
+    texts: list[str] = field(default_factory=list)  # what was already counted, see add_text
 
     @property
     def usage(self) -> Usage:
         return self.reported or Usage(self.context_tokens, self.output_tokens, estimated=True)
+
+    def add_text(self, text: str) -> int:
+        """Return the new tokens. Lines of one message can repeat a text, or repeat it with more added."""
+        for i, old in enumerate(self.texts):
+            if old.startswith(text):
+                return 0
+            if text.startswith(old):
+                self.texts[i] = text
+                return estimate(text) - estimate(old)
+        self.texts.append(text)
+        return estimate(text)
 
 
 @dataclass
@@ -58,6 +70,7 @@ class Log:
     messages: int = 0
     bad_lines: list[int] = field(default_factory=list)
     skipped_lines: int = 0
+    duplicate_lines: int = 0
     unmatched_results: int = 0
 
 
@@ -140,7 +153,9 @@ class _Reader:
         self.log = Log()
         self.context = 0
         self.steps_by_id: dict[str, Step] = {}
-        self.calls_by_id: dict[str, ToolCall] = {}
+        self.calls_by_id: dict[str, ToolCall] = {}  # the latest call, some servers reuse ids
+        self.seen_calls: set[tuple[int, str]] = set()
+        self.seen_lines: set[str] = set()
 
     def add(self, record: Any) -> bool:
         """Add one parsed line. False means that it is not a message."""
@@ -154,6 +169,13 @@ class _Reader:
             return False
         if "content" not in message and "tool_calls" not in message:
             return False
+        line_id = record.get("uuid")
+        if isinstance(line_id, str):
+            # Claude Code gives each line an id. A resumed session can hold copies of old lines.
+            if line_id in self.seen_lines:
+                self.log.duplicate_lines += 1
+                return True
+            self.seen_lines.add(line_id)
         self.log.messages += 1
         if role == "assistant":
             usage = parse_usage(message.get("usage")) or parse_usage(record.get("usage"))
@@ -167,6 +189,10 @@ class _Reader:
         return True
 
     def _assistant(self, message: dict, usage: Usage | None) -> None:
+        if message.get("model") == "<synthetic>":
+            # Claude Code writes these itself, for example after an API error. No model was called.
+            self.context += estimate(content_text(message.get("content")))
+            return
         message_id = message.get("id") if isinstance(message.get("id"), str) else None
         step = self.steps_by_id.get(message_id) if message_id else None
         if step is None:
@@ -175,7 +201,9 @@ class _Reader:
             if message_id:
                 self.steps_by_id[message_id] = step
         step.reported = _larger(step.reported, usage)
-        written = estimate(content_text(message.get("content")))
+        content = message.get("content")
+        parts = content if isinstance(content, list) else [content]
+        written = sum(step.add_text(text) for part in parts if (text := content_text(part)))
         for block in _blocks(message, "tool_use"):
             written += self._call(step, block.get("id"), block.get("name"), block.get("input"))
         tool_calls = message.get("tool_calls")
@@ -188,8 +216,10 @@ class _Reader:
 
     def _call(self, step: Step, call_id: Any, name: Any, arguments: Any) -> int:
         call_id = call_id if isinstance(call_id, str) else None
-        if call_id in self.calls_by_id:
-            return 0  # the same call written twice
+        if call_id:
+            if (step.number, call_id) in self.seen_calls:
+                return 0  # the same call written twice
+            self.seen_calls.add((step.number, call_id))
         name = name if isinstance(name, str) and name else "(unnamed)"
         normalised = normalise(arguments)
         tokens = estimate(name + normalised)
