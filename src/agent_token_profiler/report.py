@@ -113,6 +113,7 @@ def build_report(log: Log, prices: Prices | None = None, top: int = 10) -> dict:
             "bad_lines": len(log.bad_lines),
             "bad_line_numbers": log.bad_lines[:20],
             "skipped_lines": log.skipped_lines,
+            "duplicate_lines": log.duplicate_lines,
             "unmatched_tool_results": log.unmatched_results,
             "calls_without_result": sum(call.result_after_step is None for call in log.calls),
         },
