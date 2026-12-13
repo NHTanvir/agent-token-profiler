@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "agent-token-profiler"
+version = "0.1.0"
+description = "Show which steps and tool calls of an AI agent run use the most tokens and money"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "NHTanvir" }]
+keywords = ["llm", "ai-agents", "token-counter", "cost-optimization", "profiling", "cli"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[project.scripts]
+agent-token-profiler = "agent_token_profiler.cli:main"
+
+[project.urls]
+Repository = "https://github.com/NHTanvir/agent-token-profiler"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "UP"]
+ignore = ["E501"]
